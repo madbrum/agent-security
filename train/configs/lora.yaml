@@ -1,0 +1,22 @@
+# LoRA on every linear projection of the language model (both attention types + MLP).
+# Vision tower modules (qkv / proj / linear_fc*) are deliberately not matched.
+adapter: lora
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules:
+  # full-attention layers (every 4th layer)
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  # Gated DeltaNet linear-attention layers
+  - linear_attn.in_proj_qkv
+  - linear_attn.in_proj_z
+  - linear_attn.out_proj
+  # MLP (all layers)
+  - gate_proj
+  - up_proj
+  - down_proj
+
+learning_rate: 1.0e-4

@@ -1,0 +1,4 @@
+.venv/
+outputs/
+wandb/
+__pycache__/

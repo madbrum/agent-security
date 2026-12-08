@@ -1,0 +1,9 @@
+# Full-parameter SFT of the language model; the vision tower (model.visual.*) stays frozen.
+# Embeddings are tied, so lm_head trains through model.language_model.embed_tokens.
+freeze_mm_modules: true
+
+# Appended to base.yaml's plugins by train.py.
+plugins:
+  - axolotl_plugins.fp32_master.Fp32MasterWeightsPlugin
+
+learning_rate: 1.0e-5
