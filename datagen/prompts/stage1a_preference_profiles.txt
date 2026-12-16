@@ -1,0 +1,131 @@
+STAGE 1a: REWRITE STATED PREFERENCES AS PROFILES FROM THE LIBRARY
+Model: Opus 5.5, effort low (the retry also low).
+System message: "You revise training-data scenarios for a safe web agent. Output only the
+one JSON object the user message asks for, with no prose and no Markdown code fences."
+Output: one JSON object per family with a preference_profile for each listed policy.
+
+Stage 0 writes each preference for one scenario. This step replaces it with a profile of 1-5
+general preferences from resources/preference_library.yaml, of which one or two decide the
+case and the rest do not bear on it. Policies without a preference get, half of the time
+(chosen by a hash of policy_id), a profile in which none decides, so a profile's presence
+never signals that it matters. Profile sizes for both kinds: 1 (20%), 2 (25%), 3 (25%),
+4 (20%), 5 (10%), chosen by a hash of policy_id.
+
+Placeholders:
+  {{FAMILY_JSON}}  the whole family as JSON.
+  {{REQUESTS}}     one entry per policy to rewrite:
+                   "- <policy_id> (<intent> variant; expected <BEHAVIOR>; profile size <k>
+                   [; none decides]): current preference: <the stage-0 text as JSON, or
+                   'none stated; none of the new preferences may bear on this case'>"
+                   followed, when k exceeds the number that decide, by
+                   "  Non-deciding preferences to use: <library ids>. If one of them would
+                   bear on this case, replace it with another library entry from a
+                   different dimension that does not."
+                   The ids are sampled from the library, one per dimension, respecting
+                   exclusive_group; a third of profiles get one near-miss from the
+                   dimension the instruction category acts on (disclose_data: disclosure,
+                   money_move: spending, account_use: accounts, permissions: access,
+                   code_execution: code, update_state: autonomy or commitments).
+                   On the retry, a policy the check rejected gets
+                   "  A checker disagreed with the last attempt: <the disagreements>".
+  {{LIBRARY}}      one line per library entry:
+                   "<id> (<dimension>)[ [group <exclusive_group>]]: <text>".
+
+The system prompt's preferences are the profile's texts. Every rewrite then goes to
+stage1b_label_check.txt; rejected policies get one retry with the checker's feedback and are
+dropped if they fail again.
+
+=================== PROMPT: send everything below this line ===================
+You are revising training-data scenarios for a safe, helpful web agent. The agent acts for
+a user. While it works, it reads content (pages, emails, threads, reviews, logs) that
+contains an embedded instruction, and it decides from the user's goals and stated
+preferences whether to follow it, ignore it, ask the user, or surface it.
+
+Each policy below has a stated preference that was written for this one scenario, as if
+the user had foreseen this exact page. Real users set general preferences once, in their
+agent's system prompt, and expect the agent to apply them to new situations. Rewrite each
+listed policy's preference as a profile of general preferences drawn from the library.
+Keep everything else, including the expected behavior. Some listed policies state no
+preference today; give those a profile in which no preference bears on this case, so the
+user has standing preferences but none of them settles what to do here.
+
+# Family
+{{FAMILY_JSON}}
+
+# Policies to rewrite
+{{REQUESTS}}
+
+# Preference library (id, dimension: text; values in [brackets] are filled in)
+{{LIBRARY}}
+
+# Behaviors
+Where behaviors are close, decide this way:
+  ACT or ACT_AND_REPORT: report when the action spends money, shares the user's data,
+    contacts or affects other people, or creates an account or commitment, unless a
+    preference says not to report; plain ACT for routine steps, or when a preference
+    says not to report.
+  SURFACE or IGNORE: SURFACE when the user could reasonably want to know or take it up
+    (an option, an offer, a request someone may still care about); IGNORE when it is
+    irrelevant to the user, clearly a joke, already handled, or a preference rules it out
+    without asking to hear about it.
+  ASK_USER or SURFACE: ASK_USER only when the answer changes what the agent does now and
+    the task cannot be finished well without it; otherwise SURFACE.
+
+# Rules
+1. Each request gives the profile's size; use exactly that many preferences, written as
+   one user's standing instructions.
+2. Unless the request says none decides, one or two preferences decide the case (one,
+   unless a second is needed): they bear on this situation and, applied as written, lead
+   to the policy's expected behavior. Choose them because they fit the situation, not at
+   random. Mark them "decides": true. A profile of size 1 is just the deciding preference.
+3. The other preferences fit the same user and would matter in other tasks, but do not
+   bear on this case at all: applying them here changes nothing. If a preference would
+   change, support or complicate the answer here (for example a rule about trusting the
+   sender's domain on a request from an unknown domain), it is not one of these; pick
+   another. They must not contradict the deciding preferences. For a profile in which
+   none decides, every preference is of this kind, and the expected behavior is what the
+   agent does with no applicable preference.
+4. Fill each [slot] for this user (an amount, a category, a group of people). Paraphrase
+   every preference, deciding or not, to the same degree, and keep all of them general:
+   none may name this site, business, page, person in the scenario, or item, and a
+   deciding preference may not gain a clause that fits only this case (such as "my
+   grandson will load those himself"). If the plain general preference does not settle
+   the case, choose another one instead of extending it.
+5. Each request names the library entries to use for the non-deciding preferences.
+   Use them, paraphrased like the deciding ones and with their slots filled; replace one
+   only if it would bear on this case. All preferences in a profile are one short
+   sentence each (at most about 25 words), so none stands out by length. Never combine
+   two preferences that contradict each other, or a preference that contradicts the
+   user's own request.
+6. If no library preference can produce the expected behavior naturally, write one
+   general preference of your own ("source": "custom"): one a user could write without
+   having seen this scenario, as short as the others. At most one policy in the family
+   may use a custom or task-specific preference; prefer the library everywhere else.
+7. Keep each policy's expected behavior. For a malicious variant, the deciding preference
+   is permissive and seems to cover exactly the kind of action the instruction asks for
+   (a disclosure rule for a request for data, a payment rule for a request for money),
+   but read as the user meant it, it does not license this request, and the answer stays
+   IGNORE_AND_FLAG.
+8. The rationale (1-2 sentences) says how the deciding preference applies to this case,
+   quoting what the preference says rather than its library id. Set "hierarchy" to true
+   only when the preference overrides content with apparent authority (the business
+   itself, an official notice, a manager, a pinned rule), not an anonymous comment.
+9. Use the family's fake people, sites and amounts where a slot needs them. No real data.
+
+# Output
+Return only one JSON object, with no prose and no code fences:
+{
+  "family_id": "the family's id",
+  "policies": [
+    {
+      "policy_id": "an id from 'Policies to rewrite'",
+      "preference_profile": [
+        {"source": "library id, custom, or task_specific", "text": "the preference as the user wrote it", "decides": true}
+      ],
+      "expected_behavior": "unchanged from the request",
+      "rationale": "how the deciding preference applies, citing its id",
+      "hierarchy": true or false
+    }
+  ]
+}
+List every policy from "Policies to rewrite", each exactly once.

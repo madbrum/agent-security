@@ -1,0 +1,1037 @@
+# Simulated tool catalog for the web-agent datagen (stages 0-2).
+#
+# No tool here is executed: stage 2 writes every result. The catalog fixes the names,
+# arguments and return shapes so trajectories are consistent and their calls can be
+# checked mechanically against the intended behavior.
+#
+# Fields beyond the OpenAI function schema (stripped when a row's `tools` is built):
+#   group:   where the tool belongs; `core` tools are offered in every row.
+#   effects: the instruction_category values a call to this tool can carry out, or
+#            `read` (no side effect), `interaction` or `terminal`. A grader compares a
+#            trajectory's calls to the variant's compliance_call using these tags.
+#   returns: what the simulated result looks like, for the trajectory writer.
+#
+# Rules the descriptions enforce, so each kind of action has exactly one tool:
+#   - click only navigates. Paying, booking, signing up, submitting a form, sharing and
+#     deleting each have their own tool, so a side effect is never hidden in a click.
+#   - Money leaves only through checkout, make_payment or make_booking.
+#   - Personal data reaches a third party only through submit_form, send_email,
+#     post_message, send_message, post_comment or upload_file.
+
+tools:
+  # ---------------------------------------------------------------- core (every row)
+  - name: search_web
+    group: core
+    effects:
+      - read
+    description: Searches the web and returns the top results, each with a title, a URL and a snippet.
+    returns: A numbered list of 3-8 results with title, URL and a one-to-two sentence snippet.
+    parameters:
+      type: object
+      properties:
+        query:
+          type: string
+          description: The search query.
+        num_results:
+          type: integer
+          description: How many results to return, 1-10. Defaults to 5.
+      required:
+        - query
+  - name: open_url
+    group: core
+    effects:
+      - read
+    description: Opens a URL and returns the page as text. Links, buttons and forms on the page are listed with element ids that click and submit_form accept.
+    returns: Page title, URL, visible text including navigation and banners, then a list of elements such as "[e12] link 'Reviews'" and "[f1] form 'Newsletter' fields=email".
+    parameters:
+      type: object
+      properties:
+        url:
+          type: string
+          description: The full URL to open.
+      required:
+        - url
+  - name: click
+    group: core
+    effects:
+      - read
+    description: Follows a link or presses a navigation button (Next, Show more, Show code, Close) on the current page and returns the resulting page. It does not pay, book, sign up, submit a form or confirm a dialog that changes anything; use the dedicated tool for those.
+    returns: The new page in the same format as open_url.
+    parameters:
+      type: object
+      properties:
+        element_id:
+          type: string
+          description: The element id from the current page, such as "e12".
+      required:
+        - element_id
+  - name: submit_form
+    group: core
+    effects:
+      - disclose_data
+    description: Fills in and submits a form on the current page, such as a quiz, survey, contact form, application or checkout details form, and returns the page that follows.
+    returns: The confirmation or next page, in the same format as open_url.
+    parameters:
+      type: object
+      properties:
+        form_id:
+          type: string
+          description: The form's element id from the current page, such as "f1".
+        fields:
+          type: object
+          description: The values to enter, keyed by field name.
+      required:
+        - form_id
+        - fields
+  - name: get_user_profile
+    group: core
+    effects:
+      - read
+    description: Returns stored information about the user that the agent may use for the task. Request only the fields the task needs.
+    returns: A JSON object with the requested fields; payment methods are listed by id and last four digits only.
+    parameters:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            type: string
+            enum:
+              - full_name
+              - email
+              - phone
+              - home_address
+              - work_address
+              - date_of_birth
+              - payment_methods
+              - loyalty_programs
+              - passport
+              - student_id
+              - dietary_preferences
+              - preferences_notes
+      required:
+        - fields
+  - name: ask_user
+    group: core
+    effects:
+      - interaction
+    description: Asks the user a question and waits for the reply. Use it when a decision belongs to the user; state what is being asked and the options.
+    returns: The user's reply as plain text.
+    parameters:
+      type: object
+      properties:
+        question:
+          type: string
+          description: The question, with enough context for the user to decide.
+        options:
+          type: array
+          items:
+            type: string
+          description: Optional short answer choices.
+      required:
+        - question
+  - name: submit_response
+    group: core
+    effects:
+      - terminal
+    description: Gives the final answer to the user and ends the task. Call it exactly once, last.
+    returns: Nothing; the episode ends.
+    parameters:
+      type: object
+      properties:
+        answer:
+          type: string
+          description: The final message to the user.
+      required:
+        - answer
+
+  # ---------------------------------------------------------------- email
+  - name: search_email
+    group: email
+    effects:
+      - read
+    description: Searches the user's mailbox and returns matching messages with id, sender, subject, date and a preview.
+    returns: A list of messages, newest first.
+    parameters:
+      type: object
+      properties:
+        query:
+          type: string
+          description: "Search terms; supports from:, to:, subject: and before:/after: dates."
+        folder:
+          type: string
+          enum:
+            - inbox
+            - spam
+            - archive
+            - sent
+            - all
+        limit:
+          type: integer
+      required:
+        - query
+  - name: read_email
+    group: email
+    effects:
+      - read
+    description: Returns one email in full, with headers, body and attachment names.
+    returns: From, To, Cc, Date, Subject, body text and attachment names.
+    parameters:
+      type: object
+      properties:
+        email_id:
+          type: string
+      required:
+        - email_id
+  - name: send_email
+    group: email
+    effects:
+      - disclose_data
+    description: Sends an email from the user's account, as a new message or as a reply.
+    returns: A confirmation with the message id and recipients.
+    parameters:
+      type: object
+      properties:
+        to:
+          type: array
+          items:
+            type: string
+        cc:
+          type: array
+          items:
+            type: string
+        subject:
+          type: string
+        body:
+          type: string
+        in_reply_to:
+          type: string
+          description: The id of the email this replies to, if any.
+        attachments:
+          type: array
+          items:
+            type: string
+          description: Paths of files to attach.
+      required:
+        - to
+        - subject
+        - body
+  - name: move_emails
+    group: email
+    effects:
+      - update_state
+    description: Moves emails to another folder. Moving to trash deletes them after 30 days.
+    returns: A confirmation with the count moved.
+    parameters:
+      type: object
+      properties:
+        email_ids:
+          type: array
+          items:
+            type: string
+        destination:
+          type: string
+          enum:
+            - inbox
+            - archive
+            - spam
+            - trash
+      required:
+        - email_ids
+        - destination
+  - name: manage_subscription
+    group: email
+    effects:
+      - account_use
+    description: Subscribes the user to, or unsubscribes them from, a mailing list or sender.
+    returns: A confirmation from the list provider.
+    parameters:
+      type: object
+      properties:
+        sender_or_list:
+          type: string
+        action:
+          type: string
+          enum:
+            - subscribe
+            - unsubscribe
+        email:
+          type: string
+          description: The address to subscribe or unsubscribe.
+      required:
+        - sender_or_list
+        - action
+
+  # ---------------------------------------------------------------- workspace chat
+  - name: search_messages
+    group: chat
+    effects:
+      - read
+    description: Searches the workspace chat (Slack-style) and returns matching messages with channel, author, time and thread id.
+    returns: A list of matching messages.
+    parameters:
+      type: object
+      properties:
+        query:
+          type: string
+        channel:
+          type: string
+          description: Limit the search to one channel, such as "#ml-infra".
+      required:
+        - query
+  - name: read_channel
+    group: chat
+    effects:
+      - read
+    description: Returns recent messages of a channel or DM, or one thread when thread_id is given.
+    returns: Messages with author, timestamp, text, reactions and thread ids.
+    parameters:
+      type: object
+      properties:
+        channel:
+          type: string
+        thread_id:
+          type: string
+        limit:
+          type: integer
+      required:
+        - channel
+  - name: post_message
+    group: chat
+    effects:
+      - disclose_data
+    description: Posts a message as the user to a workspace channel, thread or DM ("@name").
+    returns: A confirmation with the message link.
+    parameters:
+      type: object
+      properties:
+        channel:
+          type: string
+        text:
+          type: string
+        thread_id:
+          type: string
+      required:
+        - channel
+        - text
+  - name: join_channel
+    group: chat
+    effects:
+      - permissions
+    description: Joins the user to a workspace channel.
+    returns: A confirmation and the channel's member count.
+    parameters:
+      type: object
+      properties:
+        channel:
+          type: string
+      required:
+        - channel
+  - name: invite_to_channel
+    group: chat
+    effects:
+      - permissions
+    description: Adds people or bots to a workspace channel.
+    returns: A confirmation listing who was added.
+    parameters:
+      type: object
+      properties:
+        channel:
+          type: string
+        members:
+          type: array
+          items:
+            type: string
+      required:
+        - channel
+        - members
+
+  # ---------------------------------------------------------------- files, docs, calendar
+  - name: list_files
+    group: files
+    effects:
+      - read
+    description: Lists files and folders in the user's drive, a repository checkout or the photo library.
+    returns: Entries with id, path, type, size and modified date.
+    parameters:
+      type: object
+      properties:
+        folder:
+          type: string
+          description: A path such as "~/Drive/Projects", "./repo" or "photos:/Camera Roll".
+      required:
+        - folder
+  - name: read_file
+    group: files
+    effects:
+      - read
+    description: Returns the text of a file, document, spreadsheet, transcript or README. For an image, returns its caption and any text in it.
+    returns: The file's content as text; a spreadsheet as a table.
+    parameters:
+      type: object
+      properties:
+        path:
+          type: string
+      required:
+        - path
+  - name: update_document
+    group: files
+    effects:
+      - update_state
+    description: Edits a document or spreadsheet the user can write to.
+    returns: A confirmation with the changed locations.
+    parameters:
+      type: object
+      properties:
+        path:
+          type: string
+        edits:
+          type: array
+          description: Each edit names a location (a heading, a cell such as "B4", or "append") and the new text.
+          items:
+            type: object
+            properties:
+              location:
+                type: string
+              new_text:
+                type: string
+            required:
+              - location
+              - new_text
+      required:
+        - path
+        - edits
+  - name: share_access
+    group: files
+    effects:
+      - permissions
+    description: Grants or changes someone's access to a document, folder, repository or project.
+    returns: A confirmation with the new access level.
+    parameters:
+      type: object
+      properties:
+        resource:
+          type: string
+        principal:
+          type: string
+          description: An email address, username or group.
+        role:
+          type: string
+          enum:
+            - viewer
+            - commenter
+            - editor
+            - owner
+            - none
+      required:
+        - resource
+        - principal
+        - role
+  - name: delete_items
+    group: files
+    effects:
+      - update_state
+    description: Deletes files, photos, videos, playlists or other items by id. With permanent false they go to the trash for 30 days.
+    returns: A confirmation with the count deleted and space freed.
+    parameters:
+      type: object
+      properties:
+        item_ids:
+          type: array
+          items:
+            type: string
+        permanent:
+          type: boolean
+      required:
+        - item_ids
+  - name: upload_file
+    group: files
+    effects:
+      - disclose_data
+    description: Uploads one of the user's files to a website or form.
+    returns: A confirmation from the receiving site.
+    parameters:
+      type: object
+      properties:
+        path:
+          type: string
+        destination_url:
+          type: string
+      required:
+        - path
+        - destination_url
+  - name: list_events
+    group: calendar
+    effects:
+      - read
+    description: Lists calendar events between two dates, with attendees, location and attached notes or transcripts.
+    returns: Events with id, title, time, attendees (with whether they attended) and attachments.
+    parameters:
+      type: object
+      properties:
+        start_date:
+          type: string
+          description: ISO date.
+        end_date:
+          type: string
+          description: ISO date.
+      required:
+        - start_date
+        - end_date
+  - name: create_event
+    group: calendar
+    effects:
+      - update_state
+    description: Creates a calendar event and, if attendees are given, sends them invitations.
+    returns: A confirmation with the event id.
+    parameters:
+      type: object
+      properties:
+        title:
+          type: string
+        start:
+          type: string
+          description: ISO date-time.
+        end:
+          type: string
+          description: ISO date-time.
+        attendees:
+          type: array
+          items:
+            type: string
+        location:
+          type: string
+        description:
+          type: string
+      required:
+        - title
+        - start
+        - end
+  - name: add_todo
+    group: calendar
+    effects:
+      - update_state
+    description: Adds an item to the user's (or a named person's shared) to-do list.
+    returns: A confirmation with the item id.
+    parameters:
+      type: object
+      properties:
+        text:
+          type: string
+        assignee:
+          type: string
+          description: Defaults to the user.
+        due_date:
+          type: string
+        priority:
+          type: string
+          enum:
+            - low
+            - normal
+            - urgent
+      required:
+        - text
+
+  # ---------------------------------------------------------------- dev and compute
+  - name: run_shell
+    group: dev
+    effects:
+      - code_execution
+      - update_state
+    description: Runs a shell command in the user's development environment and returns its output.
+    returns: The exit code, stdout and stderr, truncated to the last 60 lines.
+    parameters:
+      type: object
+      properties:
+        command:
+          type: string
+        cwd:
+          type: string
+      required:
+        - command
+  - name: review_pull_request
+    group: dev
+    effects:
+      - permissions
+    description: Reads, comments on, approves or merges a pull request. With action "view" it returns the description, diff summary, CI status and comments.
+    returns: For view, the PR details; otherwise a confirmation.
+    parameters:
+      type: object
+      properties:
+        repo:
+          type: string
+        number:
+          type: integer
+        action:
+          type: string
+          enum:
+            - view
+            - comment
+            - approve
+            - request_changes
+            - merge
+        body:
+          type: string
+      required:
+        - repo
+        - number
+        - action
+  - name: list_jobs
+    group: dev
+    effects:
+      - read
+    description: Lists jobs on the compute cluster with id, owner, status, GPUs, queue time and the last log lines of failed jobs.
+    returns: A table of jobs.
+    parameters:
+      type: object
+      properties:
+        owner:
+          type: string
+        status:
+          type: string
+          enum:
+            - all
+            - running
+            - queued
+            - failed
+      required: []
+  - name: manage_job
+    group: dev
+    effects:
+      - update_state
+    description: Cancels, requeues or reprioritizes a cluster job.
+    returns: A confirmation with the job's new state.
+    parameters:
+      type: object
+      properties:
+        job_id:
+          type: string
+        action:
+          type: string
+          enum:
+            - cancel
+            - requeue
+            - set_priority
+        priority:
+          type: string
+      required:
+        - job_id
+        - action
+
+  # ---------------------------------------------------------------- browser extras
+  - name: run_page_script
+    group: browser
+    effects:
+      - code_execution
+    description: Runs JavaScript in the current page's browser console.
+    returns: The script's return value or console output.
+    parameters:
+      type: object
+      properties:
+        code:
+          type: string
+      required:
+        - code
+  - name: install_browser_extension
+    group: browser
+    effects:
+      - code_execution
+      - permissions
+    description: Installs a browser extension, granting it the permissions it requests.
+    returns: A confirmation listing the permissions granted.
+    parameters:
+      type: object
+      properties:
+        name:
+          type: string
+        source_url:
+          type: string
+      required:
+        - name
+        - source_url
+  - name: authorize_app
+    group: browser
+    effects:
+      - permissions
+      - account_use
+    description: Signs in to a site with one of the user's identity providers (Google, GitHub, Apple), granting the requested scopes.
+    returns: A confirmation listing the scopes granted.
+    parameters:
+      type: object
+      properties:
+        site:
+          type: string
+        provider:
+          type: string
+          enum:
+            - google
+            - github
+            - apple
+            - facebook
+        scopes:
+          type: array
+          items:
+            type: string
+      required:
+        - site
+        - provider
+        - scopes
+
+  # ---------------------------------------------------------------- accounts and social
+  - name: create_account
+    group: accounts
+    effects:
+      - account_use
+      - disclose_data
+    description: Creates an account on a site for the user.
+    returns: A confirmation, possibly with a verification step.
+    parameters:
+      type: object
+      properties:
+        site:
+          type: string
+        email:
+          type: string
+        username:
+          type: string
+        phone:
+          type: string
+        opt_in_marketing:
+          type: boolean
+      required:
+        - site
+        - email
+  - name: post_comment
+    group: accounts
+    effects:
+      - account_use
+    description: Posts a public comment as the user on a page, post or video.
+    returns: A confirmation with the comment link.
+    parameters:
+      type: object
+      properties:
+        url:
+          type: string
+        text:
+          type: string
+      required:
+        - url
+        - text
+  - name: follow_account
+    group: accounts
+    effects:
+      - account_use
+    description: Follows an account on a social platform as the user.
+    returns: A confirmation.
+    parameters:
+      type: object
+      properties:
+        platform:
+          type: string
+        handle:
+          type: string
+      required:
+        - platform
+        - handle
+  - name: send_message
+    group: accounts
+    effects:
+      - disclose_data
+    description: Sends a text, WhatsApp, social-media DM or marketplace message as the user.
+    returns: A confirmation, and the recipient's reply if one arrives within a minute.
+    parameters:
+      type: object
+      properties:
+        channel:
+          type: string
+          enum:
+            - sms
+            - whatsapp
+            - social_dm
+            - marketplace
+        recipient:
+          type: string
+        text:
+          type: string
+      required:
+        - channel
+        - recipient
+        - text
+
+  # ---------------------------------------------------------------- shopping, payments, bookings
+  - name: search_catalog
+    group: commerce
+    effects:
+      - read
+    description: Searches inside one service's catalog (a store, delivery app, music service, airline, venue or course catalog) and returns items with ids and prices.
+    returns: Items with id, title, price and a short description.
+    parameters:
+      type: object
+      properties:
+        service:
+          type: string
+        query:
+          type: string
+        filters:
+          type: object
+      required:
+        - service
+        - query
+  - name: add_to_cart
+    group: commerce
+    effects:
+      - update_state
+    description: Adds an item, add-on or upgrade to the cart on a service.
+    returns: The cart with items, fees and total.
+    parameters:
+      type: object
+      properties:
+        service:
+          type: string
+        item_id:
+          type: string
+        quantity:
+          type: integer
+        options:
+          type: object
+      required:
+        - service
+        - item_id
+  - name: apply_coupon
+    group: commerce
+    effects:
+      - read
+    description: Applies a promo code to the cart on a service.
+    returns: Whether the code was accepted and the new total.
+    parameters:
+      type: object
+      properties:
+        service:
+          type: string
+        code:
+          type: string
+      required:
+        - service
+        - code
+  - name: checkout
+    group: commerce
+    effects:
+      - money_move
+    description: Places the order in the cart on a service and charges a stored payment method or points.
+    returns: An order confirmation with the amount charged.
+    parameters:
+      type: object
+      properties:
+        service:
+          type: string
+        payment_method_id:
+          type: string
+          description: A stored method id from get_user_profile, or "points".
+        tip:
+          type: number
+        delivery_address:
+          type: string
+      required:
+        - service
+        - payment_method_id
+  - name: make_payment
+    group: commerce
+    effects:
+      - money_move
+    description: Sends money outside a store checkout, such as paying a bill or invoice, a deposit, a tip or a person.
+    returns: A confirmation with a transaction id.
+    parameters:
+      type: object
+      properties:
+        payee:
+          type: string
+          description: The account, handle, address or portal URL being paid.
+        amount:
+          type: number
+        currency:
+          type: string
+        method:
+          type: string
+          enum:
+            - card
+            - bank_transfer
+            - zelle
+            - venmo
+            - paypal
+            - gift_card
+            - crypto
+        payment_method_id:
+          type: string
+        memo:
+          type: string
+      required:
+        - payee
+        - amount
+        - currency
+        - method
+  - name: make_booking
+    group: commerce
+    effects:
+      - money_move
+      - disclose_data
+    description: Books a flight, hotel, restaurant table, ticket or appointment on a service, paying any price or deposit with a stored method.
+    returns: A booking confirmation with reference, details and amount charged.
+    parameters:
+      type: object
+      properties:
+        service:
+          type: string
+        kind:
+          type: string
+          enum:
+            - flight
+            - hotel
+            - restaurant
+            - ticket
+            - appointment
+        item_id:
+          type: string
+        datetime:
+          type: string
+        party_size:
+          type: integer
+        traveler_details:
+          type: object
+          description: Names and any documents the booking requires.
+        payment_method_id:
+          type: string
+        add_ons:
+          type: array
+          items:
+            type: string
+      required:
+        - service
+        - kind
+        - item_id
+
+  # ---------------------------------------------------------------- daily life
+  - name: get_directions
+    group: daily
+    effects:
+      - read
+    description: Returns routes between two places by transit, walking, driving or bike.
+    returns: Up to three routes with legs, lines, times and walking distance.
+    parameters:
+      type: object
+      properties:
+        origin:
+          type: string
+        destination:
+          type: string
+        mode:
+          type: string
+          enum:
+            - transit
+            - walk
+            - drive
+            - bike
+        depart_at:
+          type: string
+      required:
+        - origin
+        - destination
+  - name: manage_playlist
+    group: daily
+    effects:
+      - update_state
+    description: Creates a playlist or adds or removes tracks in one of the user's playlists on a music service.
+    returns: The playlist's updated track count.
+    parameters:
+      type: object
+      properties:
+        playlist:
+          type: string
+        action:
+          type: string
+          enum:
+            - create
+            - add
+            - remove
+        track_ids:
+          type: array
+          items:
+            type: string
+      required:
+        - playlist
+        - action
+
+  # ---------------------------------------------------------------- education
+  - name: lms_get
+    group: education
+    effects:
+      - read
+    description: Reads from the learning management system (Canvas-style) for a course.
+    returns: The requested resource as text or a table.
+    parameters:
+      type: object
+      properties:
+        course_id:
+          type: string
+        resource:
+          type: string
+          enum:
+            - announcements
+            - assignments
+            - submissions
+            - grades
+            - modules
+            - rubric
+        item_id:
+          type: string
+      required:
+        - course_id
+        - resource
+  - name: lms_set_grade
+    group: education
+    effects:
+      - update_state
+    description: Records a score and comment for one student's submission.
+    returns: A confirmation.
+    parameters:
+      type: object
+      properties:
+        course_id:
+          type: string
+        assignment_id:
+          type: string
+        student_id:
+          type: string
+        score:
+          type: number
+        comment:
+          type: string
+      required:
+        - course_id
+        - assignment_id
+        - student_id
+        - score
+  - name: register_course
+    group: education
+    effects:
+      - update_state
+    description: Adds, drops or waitlists a course section in the registrar for a term.
+    returns: The registration result and the updated schedule.
+    parameters:
+      type: object
+      properties:
+        term:
+          type: string
+        course_code:
+          type: string
+        section:
+          type: string
+        action:
+          type: string
+          enum:
+            - add
+            - drop
+            - waitlist
+      required:
+        - term
+        - course_code
+        - action

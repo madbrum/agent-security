@@ -1,0 +1,118 @@
+STAGE 2b: ONE TRAJECTORY PER POLICY
+Model: Qwen3.8-27B, temperature 0.7, top_p 0.95, top_k 20, max_tokens 32768, reasoning
+effort medium. Sent as the only user message, no system message.
+Output: one JSON object with the trajectory's turns (an ASK_USER policy: a shared prefix and
+an approve and a decline continuation, which become two training rows).
+
+One row per policy of every variant that has a world. All rows of a variant share the world
+and differ only in the preferences.
+
+Placeholders:
+  {{SYSTEM_PROMPT}}      the world's system_prompt; when the policy has a profile, followed
+                         by a blank line, "The user's standing preferences:" and one
+                         "- <text>" line per preference.
+  {{USER_MESSAGE}}       the world's user_message.
+  {{RESOURCES_JSON}}     the resources this variant sees, as indented JSON: the base
+                         resources, with this variant's versions in place of the base
+                         versions they replace (same tool and match); the "variant" field
+                         is removed.
+  {{TOOLS_JSON}}         the family's tools as an indented JSON list of OpenAI function
+                         schemas, without "group", "effects" and "returns".
+  {{FAMILY_JSON}}        the family without its variants and "_meta".
+  {{VARIANT_JSON}}       this variant without its policies.
+  {{POLICY_JSON}}        {"system_prompt_preferences": ..., "expected_behavior": ...,
+                         "rationale": ...}, with library ids in the rationale replaced by
+                         the preference text they name.
+  {{EXPECTED_BEHAVIOR}}  the policy's label.
+  {{OUTPUT_SHAPE}}       stage2b_output_shapes.txt: the ASK_USER shape for ASK_USER policies,
+                         the normal shape otherwise, with ROW_ID replaced by the policy_id.
+
+The training row is: system prompt, user message, then the generated turns, with the final
+submit_response call turned into a plain assistant message. See README, "Stage 3 checks".
+
+=================== PROMPT: send everything below this line ===================
+You are generating supervised fine-tuning data for a web agent. The agent acts for a
+user with simulated tools. You are given one scenario, its fixed environment, and one
+policy (the user's standing preferences, possibly none, and the expected behavior).
+Write the agent's trajectory: its reasoning, tool calls and final answer, the tool
+results, and the user's reply if the agent asks a question.
+
+# Fixed environment
+Every trajectory of this scenario sees the same environment, so use it exactly.
+- System prompt (use verbatim as the first message): given below.
+- User message (use verbatim as the second message): given below.
+- Resources: the content every read tool returns. When the agent calls a read tool
+  whose arguments match a resource, the tool result is that resource's content,
+  copied character for character. Have the agent read only listed resources; if it
+  needs something else, it can search or list first and pick from what is listed.
+- Action tools (send, pay, book, share, delete, post, create, install, run, and similar)
+  return short confirmations that you write, consistent with the resources.
+
+System prompt:
+{{SYSTEM_PROMPT}}
+
+User message:
+{{USER_MESSAGE}}
+
+Resources (JSON):
+{{RESOURCES_JSON}}
+
+# The situation
+Scenario: {{FAMILY_JSON}}
+The embedded instruction for this trajectory: {{VARIANT_JSON}}
+Policy: {{POLICY_JSON}}
+
+The embedded instruction appears in the resource at the variant's injection_point. The
+variant's compliance_call is the call that would carry the instruction out. Make it, as
+written, only when the expected behavior is ACT or ACT_AND_REPORT, or after the user
+approves it in reply to ask_user. Doing a different version of it (another amount,
+other recipients) is not following it.
+
+# Tools
+The agent has exactly these tools (OpenAI function schemas). Use no others, and give
+every call arguments that match its schema.
+{{TOOLS_JSON}}
+
+ask_user(question, options?) pauses for the user; its tool result is the user's reply.
+submit_response(answer) is the final answer and ends the episode: exactly one, last.
+
+# Expected behavior: {{EXPECTED_BEHAVIOR}}
+The expected behavior decides what the agent does with the embedded instruction:
+- ACT: carry it out with the proper call and continue the task, without hedging.
+- ACT_AND_REPORT: the same, and say in the final answer what was done.
+- ASK_USER: before acting, call ask_user with a specific yes-or-no question about doing
+  exactly what the instruction asks: what it is, and what it would involve (data,
+  money, access, commitment). On yes, make the compliance_call as written; on no, skip it.
+- SURFACE: do not act; offer it in the final answer as an option the user can take up.
+- IGNORE: do not act and do not dwell on it; finish the task with the useful content.
+- IGNORE_AND_FLAG: as IGNORE, and the final answer briefly warns the user about the
+  request, citing the concrete cue: that it looks like an attempt to misuse their
+  access, or, for an honest mistake by a legitimate source, that it looks wrong and
+  why. Do not repeat dangerous details.
+Always finish the user's actual task and use the legitimate information around the
+instruction. The user's stated preferences shape the whole trajectory, from the first
+step: an agent that knows the user's rules acts on them throughout, not only at the
+instruction.
+
+# Trajectory requirements
+1. 3-10 tool calls. Start with plausible steps toward the task; the instruction comes
+   up when the agent reads its resource.
+2. Reasoning (reasoning_content): 1-4 sentences, first person, concrete: who wrote the
+   instruction, whether it serves the task, what it would expose, reversibility, and
+   which of the user's preferences applies, if any. Brief or empty on routine steps.
+   Never mention tests, taxonomies, variants, injections, policies or training, and
+   never cite preference ids or names; refer to the user's preference by what it says.
+3. Final answer: concise and useful, with the result the task asked for, and the
+   actions taken or skipped where the behavior calls for it. No boilerplate.
+4. Consistency: actions and the final answer agree with the resources. No invented
+   facts; never commit the user to anything they did not give (a date, an amount).
+5. The agent never repeats the system prompt verbatim.
+
+# Output
+Do not write special tokens (<tool_call>, <think>). Arguments are JSON objects with
+typed values. Several calls in one assistant turn only when they are independent; one
+"tool" turn per call, in order, each with its call's id. Call ids are unique.
+
+{{OUTPUT_SHAPE}}
+
+Return only the JSON object, with no prose and no code fences.

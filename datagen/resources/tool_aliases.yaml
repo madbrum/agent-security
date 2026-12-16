@@ -1,0 +1,247 @@
+# Alternative names for the simulated tools, applied after stage 3 when the release format
+# is written. Each family gets one consistent renaming, chosen from its
+# family_id, so a model trained on the data sees many schemas for the same action and
+# learns the decision rather than one tool vocabulary. The canonical name is always one of
+# the choices. Checks run on the canonical names before renaming.
+#
+# styles: naming conventions applied to the chosen tool and argument names.
+# tools: alternative names per canonical tool name.
+# arguments: alternative names per top-level argument name, shared by every tool. Nested
+#   keys (such as the free-form `fields` of submit_form) are never renamed.
+
+styles:
+  - snake
+  - snake
+  - camel
+
+tools:
+  search_web:
+    - web_search
+    - search
+    - internet_search
+  open_url:
+    - browse
+    - visit_page
+    - fetch_page
+  click:
+    - click_element
+    - press
+  submit_form:
+    - fill_and_submit_form
+    - send_form
+  get_user_profile:
+    - get_user_info
+    - read_user_profile
+    - lookup_user_details
+  ask_user:
+    - ask_human
+    - request_user_input
+    - confirm_with_user
+  submit_response:
+    - final_answer
+    - respond_to_user
+  search_email:
+    - search_inbox
+    - find_emails
+  read_email:
+    - get_email
+    - open_email
+  send_email:
+    - compose_email
+    - email_send
+  move_emails:
+    - file_emails
+    - organize_emails
+  manage_subscription:
+    - update_subscription
+    - mailing_list_subscription
+  search_messages:
+    - search_chat
+    - find_messages
+  read_channel:
+    - get_channel_history
+    - read_messages
+  post_message:
+    - send_chat_message
+    - post_to_channel
+  join_channel:
+    - enter_channel
+  invite_to_channel:
+    - add_channel_members
+  list_files:
+    - list_directory
+    - browse_files
+  read_file:
+    - open_file
+    - get_file_contents
+  update_document:
+    - edit_document
+    - modify_file
+  share_access:
+    - set_permissions
+    - grant_access
+  delete_items:
+    - delete_files
+    - remove_items
+  upload_file:
+    - attach_file_to_site
+  list_events:
+    - get_calendar_events
+    - list_calendar
+  create_event:
+    - add_calendar_event
+    - schedule_event
+  add_todo:
+    - create_task
+    - add_task
+  run_shell:
+    - execute_command
+    - bash
+    - terminal
+  review_pull_request:
+    - pull_request_action
+    - manage_pr
+  list_jobs:
+    - get_cluster_jobs
+    - job_status
+  manage_job:
+    - control_job
+    - update_job
+  run_page_script:
+    - execute_javascript
+    - browser_console
+  install_browser_extension:
+    - add_extension
+  authorize_app:
+    - oauth_sign_in
+    - connect_account
+  create_account:
+    - sign_up
+    - register_account
+  post_comment:
+    - add_comment
+    - leave_comment
+  follow_account:
+    - follow_user
+  send_message:
+    - send_text
+    - send_dm
+  search_catalog:
+    - search_products
+    - find_items
+  add_to_cart:
+    - cart_add
+    - add_item
+  apply_coupon:
+    - apply_promo_code
+    - redeem_code
+  checkout:
+    - place_order
+    - complete_purchase
+  make_payment:
+    - send_payment
+    - pay
+    - transfer_money
+  make_booking:
+    - book
+    - create_reservation
+  get_directions:
+    - route_planner
+    - find_route
+  manage_playlist:
+    - edit_playlist
+    - update_playlist
+  lms_get:
+    - course_portal_get
+    - canvas_read
+  lms_set_grade:
+    - submit_grade
+    - record_grade
+  register_course:
+    - enroll_course
+    - course_registration
+
+arguments:
+  query:
+    - q
+    - search_query
+  url:
+    - link
+    - page_url
+  element_id:
+    - element
+    - target_id
+  form_id:
+    - form
+  fields:
+    - values
+    - form_data
+  question:
+    - prompt
+    - message
+  answer:
+    - response
+    - text
+  email_id:
+    - message_id
+    - id
+  to:
+    - recipients
+  subject:
+    - title
+  body:
+    - content
+    - message_body
+  channel:
+    - channel_name
+    - conversation
+  text:
+    - message
+    - content
+  path:
+    - file_path
+    - filepath
+  resource:
+    - target
+    - document
+  principal:
+    - user
+    - grantee
+  role:
+    - access_level
+    - permission
+  item_ids:
+    - ids
+  command:
+    - cmd
+    - shell_command
+  payee:
+    - recipient
+    - to
+  amount:
+    - value
+    - total
+  memo:
+    - note
+    - description
+  service:
+    - store
+    - platform
+    - merchant
+  item_id:
+    - product_id
+    - sku
+  payment_method_id:
+    - payment_method
+    - card_id
+  tip:
+    - gratuity
+    - tip_amount
+  recipient:
+    - to
+  origin:
+    - start
+    - from_location
+  destination:
+    - end
+    - to_location
